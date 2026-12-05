@@ -51,7 +51,7 @@ await (await contract.verifyWithFee(id, hash, { value: fee })).wait();
 ## Deploy (Remix + MetaMask)
 
 1. Remix → new file `CredentialRegistry.sol` → paste the contract.
-2. **Solidity Compiler**: version **0.8.24**, leave optimization **off** → Compile.
+2. **Solidity Compiler**: version **0.8.34** (the version we deployed with), leave optimization **off** → Compile.
 3. **Deploy & Run**: Environment **Injected Provider – MetaMask**, MetaMask on **Sepolia**, the **institution account** selected.
 4. Constructor arguments:
    - `_instCode`: `abbdadfb`
@@ -64,7 +64,30 @@ await (await contract.verifyWithFee(id, hash, { value: fee })).wait();
 **Easiest:** Remix → **Plugin Manager** → activate **Contract Verification** → choose Sepolia + Etherscan → paste the address → Verify.
 
 **By hand:** Etherscan contract page → **Contract** → **Verify and Publish** →
-compiler type *Solidity (Single file)*, version *v0.8.24*, license *MIT* → paste the code →
+compiler type *Solidity (Single file)*, version *v0.8.34*, license *MIT* → paste the code →
 optimization **No** → constructor arguments are usually detected automatically → Verify.
 
 After verifying: **Read Contract → institutionName** shows `KFUPM-abbdadfb` (screenshot for report §5 + demo D1).
+
+## Results on Sepolia (5 Dec 2026)
+
+Fictional test credential `CRED-08-T01` (holder `0x1111…1111`). The real demo uses `CRED-08-001` and up.
+
+| # | Test | Expected | Result | Tx |
+|---|---|---|---|---|
+| 1 | Issue with a valid signature | Active | ✅ | `0xaef7a160b0d239262afac45aba35fe4da7dc8c3d52bb0a9e57702285616bceab` |
+| 2 | Verify the correct data | (true, true, true) | ✅ | view call |
+| 3 | Verify with GPA 3.95 instead of 3.50 | hashMatches = false | ✅ | view call |
+| 4 | Unknown ID | (false, false, false); details → `Not found` | ✅ | view call |
+| 5 | Issue the same ID again | `ID exists` | ✅ | simulated call |
+| 6 | Issue with a forged signature | `Invalid signature` | ✅ | simulated call |
+| 7 | Another wallet issues / revokes | `Only institution` | ✅ | simulated call |
+| 8 | Pay 1 wei instead of the fee | `Fee too low` | ✅ | simulated call |
+| 9 | Revoke | Revoked, history kept | ✅ | `0x7b3e7ea2c3a45f91ba92885c16793fbf68fd7fefbe25a3e374b5d9372fbfbd86` |
+| 10 | Verify after revoke | (true, false, true) | ✅ | view call |
+| 11 | Revoke again | `Already revoked` | ✅ | simulated call |
+| 12 | Pay the fee (0.0001 ETH) | `FeePaid` + `CredentialVerified` | ✅ | `0x2f3af42781ba78eaa4f06f18a3c6e14cb241d9b396c41b61e24c64baa088c091` |
+| 13 | Withdraw fees | `FeesWithdrawn`, collectedFees = 0 | ✅ | `0xf2b7fe75ed2aafbabcf015a97414103c66b1d052fa3ac3f0b4f31428c1df29f5` |
+| 14 | Withdraw again | `No fees` | ✅ | simulated call |
+
+Note: MetaMask sent these through its smart-account feature (EIP-7702), so Etherscan also shows a `RedeemedDelegation` event. The contract still records the institution wallet as the issuer.
