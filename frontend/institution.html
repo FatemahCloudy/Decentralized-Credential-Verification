@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Institution - issue and revoke credentials</title>
+<link rel="stylesheet" href="style.css"></head>
+<body><main>
+<nav><a href="institution.html">Institution</a><a href="verifier.html">Verifier</a></nav>
+<h1>Institution</h1>
+<p class="mute">Use the institution wallet in MetaMask. Any other account will be rejected by the contract.</p>
+
+<section><h2>Wallet</h2>
+<button id="connect">Connect wallet</button>
+<pre id="wallet">Not connected</pre></section>
+
+<section><h2>Issue a credential</h2>
+<label>Credential ID</label><input id="cid" placeholder="e.g. CRED-0001">
+<label>Holder address</label><input id="holder" placeholder="0x...">
+<label>Student name</label><input id="name">
+<label>Program</label><input id="program" value="Software Engineering">
+<label>Graduation date (YYYY-MM-DD)</label><input id="date" placeholder="2026-06-15">
+<label>GPA (0-4)</label><input id="gpa" placeholder="3.45">
+<button id="hashBtn" class="secondary">1. Compute hash</button>
+<button id="issueBtn">2. Sign and issue</button>
+<pre id="issueOut"></pre></section>
+
+<section><h2>Revoke a credential</h2>
+<label>Credential ID</label><input id="rid">
+<button id="revokeBtn">Revoke</button>
+<pre id="revokeOut"></pre></section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
+<script src="credential.js"></script>
+<script src="app.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const data = () => ({ name: $("name").value, program: $("program").value, gradDate: $("date").value, gpa: $("gpa").value });
+
+$("connect").onclick = async () => {
+  try {
+    const { signer, contract } = await getContract(true);
+    const addr = await signer.getAddress();
+    let inst = "";
+    try { inst = await contract.institution(); } catch (e) {} // only if your contract exposes this getter
+    setOut($("wallet"), "Connected: " + addr + (inst ? "\nInstitution: " + inst : ""));
+  } catch (e) { setOut($("wallet"), e.message, "bad"); }
+};
+
+$("hashBtn").onclick = () => {
+  try {
+    setOut($("issueOut"), "String: " + Credential.canonicalString(data()) + "\nHash:   " + Credential.credentialHash(data()));
+  } catch (e) { setOut($("issueOut"), e.message, "bad"); }
+};
+
+$("issueBtn").onclick = async () => {
+  const out = $("issueOut");
+  try {
+    const { contract, signer } = await getContract(true);
+    const hash = Credential.credentialHash(data());
+    setOut(out, "Approve the signature in MetaMask...");
+    const signature = await Credential.signCredentialHash(signer, hash);
+    const recovered = Credential.recoverSigner(hash, signature);
+    const args = buildArgs(contract, "issueCredential", { id: $("cid").value.trim(), hash, holder: $("holder").value.trim(), signature });
+    setOut(out, "Hash: " + hash + "\nSigned by: " + recovered + "\nApprove the transaction in MetaMask...");
+    const tx = await contract.issueCredential(...args);
+    setOut(out, "Sent: " + CONFIG.EXPLORER_TX + tx.hash + "\nWaiting for confirmation...");
+    await tx.wait();
+    setOut(out, "Issued.\nHash: " + hash + "\nSigned by: " + recovered + "\nTx: " + CONFIG.EXPLORER_TX + tx.hash, "ok");
+  } catch (e) { setOut(out, e.shortMessage || e.message, "bad"); }
+};
+
+$("revokeBtn").onclick = async () => {
+  const out = $("revokeOut");
+  try {
+    const { contract } = await getContract(true);
+    const args = buildArgs(contract, "revokeCredential", { id: $("rid").value.trim() });
+    const tx = await contract.revokeCredential(...args);
+    setOut(out, "Sent: " + CONFIG.EXPLORER_TX + tx.hash + "\nWaiting for confirmation...");
+    await tx.wait();
+    setOut(out, "Revoked.\nTx: " + CONFIG.EXPLORER_TX + tx.hash, "ok");
+  } catch (e) { setOut(out, e.shortMessage || e.message, "bad"); }
+};
+</script></body></html>
