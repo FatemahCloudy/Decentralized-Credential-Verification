@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verifier - check a credential</title>
+<link rel="stylesheet" href="style.css"></head>
+<body><main>
+<nav><a href="institution.html">Institution</a><a href="verifier.html">Verifier</a></nav>
+<h1>Verify a credential</h1>
+<p class="mute">Enter the credential ID and the details the holder presented. No permission is needed.</p>
+
+<section><h2>Credential</h2>
+<label>Credential ID</label><input id="cid">
+<label>Student name</label><input id="name">
+<label>Program</label><input id="program" value="Software Engineering">
+<label>Graduation date (YYYY-MM-DD)</label><input id="date">
+<label>GPA (0-4)</label><input id="gpa">
+<button id="verifyBtn">Verify</button></section>
+
+<section><h2>Result</h2><pre id="result">Nothing checked yet.</pre></section>
+<section><h2>Recorded details</h2><pre id="details"></pre></section>
+<section><h2>History</h2><pre id="history"></pre></section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
+<script src="credential.js"></script>
+<script src="app.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+
+$("verifyBtn").onclick = async () => {
+  try {
+    const { contract } = await getContract(false);
+    const id = $("cid").value.trim();
+    const hash = Credential.credentialHash({ name: $("name").value, program: $("program").value, gradDate: $("date").value, gpa: $("gpa").value });
+
+    // 1. On-chain verification (exists / valid / hash matches)
+    const vArgs = buildArgs(contract, "verifyCredential", { id, hash });
+    const v = await contract.verifyCredential.staticCall(...vArgs);
+    setOut($("result"), "Presented hash: " + hash + "\n" + show(toObject(contract, "verifyCredential", v)));
+
+    // 2. Recorded details
+    const dArgs = buildArgs(contract, "getCredentialDetails", { id });
+    const d = toObject(contract, "getCredentialDetails", await contract.getCredentialDetails.staticCall(...dArgs));
+    setOut($("details"), show(d));
+
+    // 3. Second check: recover the signer from the stored signature (only if details include one)
+    if (d.signature && d.issuer) {
+      const signer = Credential.recoverSigner(hash, d.signature);
+      const same = signer.toLowerCase() === String(d.issuer).toLowerCase();
+      $("result").textContent += "\nSignature signer: " + signer + (same ? "\nMatches issuer." : "\nDOES NOT match issuer.");
+    }
+
+    // 4. History from events, filtered by credential ID where possible
+    const logs = [];
+    for (const ev of contract.interface.fragments.filter((f) => f.type === "event")) {
+      if (!/Issued|Revoked/.test(ev.name)) continue;
+      for (const l of await contract.queryFilter(ev.name)) {
+        const s = show(l.args);
+        if (s.includes(id) || s.includes(ethers.id(id))) logs.push(`${ev.name} block ${l.blockNumber} tx ${l.transactionHash}`);
+      }
+    }
+    setOut($("history"), logs.length ? logs.join("\n") : "No matching events found.");
+  } catch (e) { setOut($("result"), e.shortMessage || e.message, "bad"); }
+};
+</script></body></html>
