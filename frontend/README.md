@@ -1,6 +1,6 @@
 # Frontend: Decentralized Credential Verification
 
-A plain HTML/JavaScript interface (ethers.js v6 + MetaMask) for the `CredentialRegistry` contract on Sepolia.
+An HTML/JavaScript interface (ethers.js v6 + MetaMask) for the `CredentialRegistry` contract on Sepolia.
 
 | Page | Purpose |
 |---|---|
@@ -23,7 +23,7 @@ A plain HTML/JavaScript interface (ethers.js v6 + MetaMask) for the `CredentialR
 - **Node.js** LTS (only for `params.js`, `test-credential.js` and `npx serve`)
 - Two MetaMask accounts on **Sepolia**: the **institution** (the contract deployer) and an **attacker** (any other account). Both need a little Sepolia ETH.
 
-## Setup (one time)
+## Setup
 
 1. From the repository root, install the dependency:
    ```bash
@@ -70,11 +70,11 @@ Do not open the HTML files by double-clicking them (`file://`); MetaMask and `fe
 4. Click **Sign and issue**, then approve the signature and the transaction in MetaMask.
 5. The page shows the transaction link on Sepolia Etherscan.
 
-**Revoke:** enter the Credential ID in the revoke box and click **Revoke**.
+**Revoke:** Enter the Credential ID in the revoke box and click **Revoke**.
 
-**Verify:** open the verifier page, enter the ID and the exact data presented by the holder, and click Verify. A changed character (for example GPA 3.45 vs 3.46) gives a different hash and the check fails. An unknown ID also fails.
+**Verify:** open the verifier page, enter the ID and the exact data presented by the holder, and click Verify. Changing a single character creates a different hash, and the check fails. An unknown ID also fails.
 
-**Unauthorized test:** switch MetaMask to the attacker account and try to issue or revoke. The contract should reject the transaction.
+**Unauthorised test:** switch MetaMask to the attacker account and try to issue or revoke. The contract should reject the transaction.
 
 ## Test the hashing without a browser
 
@@ -82,7 +82,7 @@ Do not open the HTML files by double-clicking them (`file://`); MetaMask and `fe
 node frontend/test-credential.js
 ```
 
-It prints the canonical string and hash, shows that extra whitespace and capitalization give the same hash, and that a changed GPA gives a different one.
+It prints the canonical string and hash, showing that extra whitespace and capitalisation result in the same hash.
 
 ## Troubleshooting
 
