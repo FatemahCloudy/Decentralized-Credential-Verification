@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id);
 const log = (el, msg) => { $(el).textContent = typeof msg === "string" ? msg : JSON.stringify(msg, (k, v) => typeof v === "bigint" ? v.toString() : v, 2); };
 
 async function loadAbi() {
-  const j = await (await fetch("abi.json")).json();
+  const j = await (await fetch("../contracts/abi.json")).json();
   return Array.isArray(j) ? j : j.abi;
 }
 
