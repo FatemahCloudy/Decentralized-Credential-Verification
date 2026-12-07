@@ -41,7 +41,7 @@ $("connect").onclick = async () => {
     const { signer, contract } = await getContract(true);
     const addr = await signer.getAddress();
     let inst = "";
-    try { inst = await contract.institution(); } catch (e) {} // only if your contract exposes this getter
+    try { inst = await contract.institution(); } catch (e) {}
     setOut($("wallet"), "Connected: " + addr + (inst ? "\nInstitution: " + inst : ""));
   } catch (e) { setOut($("wallet"), e.message, "bad"); }
 };
