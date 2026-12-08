@@ -22,6 +22,10 @@ async function getContract(needSigner) {
     const signer = await provider.getSigner();
     return { contract: new ethers.Contract(CONFIG.CONTRACT_ADDRESS, abi, needSigner ? signer : provider), signer, provider };
   }
+  await window.ethereum.request({
+  method: "wallet_switchEthereumChain",
+  params: [{ chainId: "0xaa36a7" }], // Sepolia = 11155111
+  });
   const provider = new ethers.JsonRpcProvider(CONFIG.RPC_URL);
   return { contract: new ethers.Contract(CONFIG.CONTRACT_ADDRESS, abi, provider), provider };
 }
