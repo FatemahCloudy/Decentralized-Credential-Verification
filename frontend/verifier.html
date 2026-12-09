@@ -6,15 +6,17 @@
 <body><main>
 <nav><a href="institution.html">Institution</a><a href="verifier.html">Verifier</a></nav>
 <h1>Verify a credential</h1>
-<p class="mute">Enter the credential ID and the details the holder presented. No permission is needed.</p>
+<p class="mute">Enter the credential ID and the details the holder presented. Free verification needs no wallet and no permission.</p>
 
 <section><h2>Credential</h2>
-<label>Credential ID</label><input id="cid">
+<label>Credential ID</label><input id="cid" placeholder="e.g. CRED-08-001">
 <label>Student name</label><input id="name">
+<label>Student ID</label><input id="sid">
 <label>Program</label><input id="program" value="Software Engineering">
 <label>Graduation date (YYYY-MM-DD)</label><input id="date">
 <label>GPA (0-4)</label><input id="gpa">
-<button id="verifyBtn">Verify</button></section>
+<button id="verifyBtn">Verify (free)</button>
+<button id="feeBtn" class="secondary">Verify and pay fee (MetaMask)</button></section>
 
 <section><h2>Result</h2><pre id="result">Nothing checked yet.</pre></section>
 <section><h2>Recorded details</h2><pre id="details"></pre></section>
@@ -27,39 +29,69 @@
 <script>
 const $ = (id) => document.getElementById(id);
 
-$("verifyBtn").onclick = async () => {
+function presented() {
+  return {
+    id: $("cid").value.trim(),
+    hash: CredHash.credentialHash({ name: $("name").value, studentID: $("sid").value, program: $("program").value, gradDate: $("date").value, gpa: $("gpa").value }),
+  };
+}
+
+function verdict(v) {
+  if (!v.exists) return ["NOT FOUND - no credential with this ID was issued by this contract.", "bad"];
+  if (!v.hashMatches) return ["DATA MISMATCH - the presented data does not match what the institution recorded (possible forgery).", "bad"];
+  if (!v.isActive) return ["REVOKED - the data is genuine, but the institution has revoked this credential.", "bad"];
+  return ["AUTHENTIC - issued by the institution, still valid, and the data is unaltered.", "ok"];
+}
+
+async function showDetails(contract, id) {
+  let d;
+  try { d = toObject(contract, "getCredentialDetails", await contract.getCredentialDetails(id)); }
+  catch (e) { setOut($("details"), "No record for this ID."); return null; }
+  setOut($("details"), show(d));
+
+  const signer = CredHash.recoverSigner(d.credentialHash, d.signature);
+  const inst = await contract.institution();
+  const okSig = signer.toLowerCase() === String(d.issuer).toLowerCase() && signer.toLowerCase() === inst.toLowerCase();
+  return "\nSignature signer: " + signer + (okSig ? "\nSignature valid: signed by the institution wallet " + inst : "\nSIGNATURE DOES NOT MATCH the institution wallet!");
+}
+
+async function showHistory(contract, provider, id) {
+  const rows = [];
+  const latest = await provider.getBlockNumber();
+  for (const name of ["CredentialIssued", "CredentialRevoked"]) {
+    for (let from = CONFIG.DEPLOY_BLOCK; from <= latest; from += 40000) {
+      const logs = await contract.queryFilter(name, from, Math.min(from + 39999, latest));
+      for (const l of logs) if (l.args.credentialID === id) rows.push({ b: l.blockNumber, t: `${name} - block ${l.blockNumber} - ${CONFIG.EXPLORER_TX}${l.transactionHash}` });
+    }
+  }
+  rows.sort((a, b) => a.b - b.b);
+  setOut($("history"), rows.length ? rows.map((r) => r.t).join("\n") : "No matching events found.");
+}
+
+async function run(paid) {
+  setOut($("details"), ""); setOut($("history"), "");
   try {
-    const { contract } = await getContract(false);
-    const id = $("cid").value.trim();
-    const hash = Credential.credentialHash({ name: $("name").value, program: $("program").value, gradDate: $("date").value, gpa: $("gpa").value });
-
-    // 1. On-chain verification (exists / valid / hash matches)
-    const vArgs = buildArgs(contract, "verifyCredential", { id, hash });
-    const v = await contract.verifyCredential.staticCall(...vArgs);
-    setOut($("result"), "Presented hash: " + hash + "\n" + show(toObject(contract, "verifyCredential", v)));
-
-    // 2. Recorded details
-    const dArgs = buildArgs(contract, "getCredentialDetails", { id });
-    const d = toObject(contract, "getCredentialDetails", await contract.getCredentialDetails.staticCall(...dArgs));
-    setOut($("details"), show(d));
-
-    // 3. Second check: recover the signer from the stored signature (only if details include one)
-    if (d.signature && d.issuer) {
-      const signer = Credential.recoverSigner(hash, d.signature);
-      const same = signer.toLowerCase() === String(d.issuer).toLowerCase();
-      $("result").textContent += "\nSignature signer: " + signer + (same ? "\nMatches issuer." : "\nDOES NOT match issuer.");
+    const { id, hash } = presented();
+    if (!id) throw new Error("Credential ID is required");
+    const { contract, provider } = await getContract(paid);
+    let v, txLine = "";
+    if (paid) {
+      const fee = await contract.verificationFee();
+      setOut($("result"), "Approve the fee of " + ethers.formatEther(fee) + " ETH in MetaMask...");
+      const args = buildArgs(contract, "verifyWithFee", { id, hash });
+      const tx = await contract.verifyWithFee(...args, { value: fee });
+      setOut($("result"), "Sent: " + CONFIG.EXPLORER_TX + tx.hash + "\nWaiting for confirmation...");
+      await tx.wait();
+      txLine = "\nFee tx: " + CONFIG.EXPLORER_TX + tx.hash;
     }
-
-    // 4. History from events, filtered by credential ID where possible
-    const logs = [];
-    for (const ev of contract.interface.fragments.filter((f) => f.type === "event")) {
-      if (!/Issued|Revoked/.test(ev.name)) continue;
-      for (const l of await contract.queryFilter(ev.name)) {
-        const s = show(l.args);
-        if (s.includes(id) || s.includes(ethers.id(id))) logs.push(`${ev.name} block ${l.blockNumber} tx ${l.transactionHash}`);
-      }
-    }
-    setOut($("history"), logs.length ? logs.join("\n") : "No matching events found.");
+    v = toObject(contract, "verifyCredential", await contract.verifyCredential(...buildArgs(contract, "verifyCredential", { id, hash })));
+    const [msg, cls] = verdict(v);
+    const sig = v.exists ? await showDetails(contract, id) : (setOut($("details"), "No record for this ID."), "");
+    setOut($("result"), msg + "\n\nPresented hash: " + hash + "\n" + show(v) + (sig || "") + txLine, cls);
+    await showHistory(contract, provider, id);
   } catch (e) { setOut($("result"), e.shortMessage || e.message, "bad"); }
-};
+}
+
+$("verifyBtn").onclick = () => run(false);
+$("feeBtn").onclick = () => run(true);
 </script></body></html>
