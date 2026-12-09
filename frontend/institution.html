@@ -16,6 +16,7 @@
 <label>Credential ID</label><input id="cid" placeholder="e.g. CRED-0001">
 <label>Holder address</label><input id="holder" placeholder="0x...">
 <label>Student name</label><input id="name">
+<label>Student ID</label><input id="sid" placeholder="e.g. 202247320">
 <label>Program</label><input id="program" value="Software Engineering">
 <label>Graduation date (YYYY-MM-DD)</label><input id="date" placeholder="2026-06-15">
 <label>GPA (0-4)</label><input id="gpa" placeholder="3.45">
@@ -34,7 +35,7 @@
 <script src="app.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
-const data = () => ({ name: $("name").value, program: $("program").value, gradDate: $("date").value, gpa: $("gpa").value });
+const data = () => ({ name: $("name").value, studentID: $("sid").value, program: $("program").value, gradDate: $("date").value, gpa: $("gpa").value });
 
 $("connect").onclick = async () => {
   try {
@@ -48,7 +49,7 @@ $("connect").onclick = async () => {
 
 $("hashBtn").onclick = () => {
   try {
-    setOut($("issueOut"), "String: " + Credential.canonicalString(data()) + "\nHash:   " + Credential.credentialHash(data()));
+    setOut($("issueOut"), "String: " + CredHash.canonicalString(data()) + "\nHash:   " + CredHash.credentialHash(data()));
   } catch (e) { setOut($("issueOut"), e.message, "bad"); }
 };
 
@@ -56,10 +57,15 @@ $("issueBtn").onclick = async () => {
   const out = $("issueOut");
   try {
     const { contract, signer } = await getContract(true);
-    const hash = Credential.credentialHash(data());
+    const me = await signer.getAddress();
+    const inst = await contract.institution();
+    if (me.toLowerCase() !== inst.toLowerCase()) throw new Error("Selected MetaMask account " + me + " is not the institution wallet " + inst);
+    if (!ethers.isAddress($("holder").value.trim())) throw new Error("Holder address is not a valid address");
+    if (!$("cid").value.trim()) throw new Error("Credential ID is required");
+    const hash = CredHash.credentialHash(data());
     setOut(out, "Approve the signature in MetaMask...");
-    const signature = await Credential.signCredentialHash(signer, hash);
-    const recovered = Credential.recoverSigner(hash, signature);
+    const signature = await CredHash.signCredentialHash(signer, hash);
+    const recovered = CredHash.recoverSigner(hash, signature);
     const args = buildArgs(contract, "issueCredential", { id: $("cid").value.trim(), hash, holder: $("holder").value.trim(), signature });
     setOut(out, "Hash: " + hash + "\nSigned by: " + recovered + "\nApprove the transaction in MetaMask...");
     const tx = await contract.issueCredential(...args);
