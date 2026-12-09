@@ -18,7 +18,7 @@ async function loadAbi() {
   return _abi;
 }
 
-// Make MetaMask use Sepolia (adds the network if missing)
+// Make MetaMask use Sepolia
 async function ensureSepolia() {
   try {
     await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CONFIG.CHAIN_ID_HEX }] });
@@ -45,7 +45,7 @@ async function getContract(needSigner) {
     const signer = await provider.getSigner();
     return { contract: new ethers.Contract(CONFIG.CONTRACT_ADDRESS, abi, signer), signer, provider };
   }
-  const provider = new ethers.JsonRpcProvider(CONFIG.RPC_URL, 11155111, { staticNetwork: true });
+  const provider = new ethers.JsonRpcProvider(CONFIG.RPC_URL, 11155111, { staticNetwork: true, batchMaxCount: 1 });
   return { contract: new ethers.Contract(CONFIG.CONTRACT_ADDRESS, abi, provider), provider };
 }
 
@@ -71,6 +71,13 @@ function toObject(contract, fnName, result) {
   const o = {};
   outs.forEach((out, i) => { o[out.name || "out" + i] = result[i]; });
   return o;
+}
+
+// Shows error message
+function errMsg(e) {
+  const inner = e?.error?.message || e?.info?.error?.message || e?.info?.responseBody;
+  const base = e?.shortMessage || e?.message || String(e);
+  return inner && !base.includes(inner) ? base + " (" + inner + ")" : base;
 }
 
 function setOut(el, text, cls) { el.className = cls || ""; el.textContent = text; }
