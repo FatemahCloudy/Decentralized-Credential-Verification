@@ -3,34 +3,53 @@ const CONFIG = {
   CONTRACT_ADDRESS: "0x6FFF5e1F814228c0048053821D9C3b38F570383e",
   ABI_URL: "../contracts/abi.json",
   EXPLORER_TX: "https://sepolia.etherscan.io/tx/",
+  RPC_URL: "https://ethereum-sepolia-rpc.publicnode.com",
+  CHAIN_ID_HEX: "0xaa36a7", // Sepolia = 11155111
+  DEPLOY_BLOCK: 12276384,
 };
 
 let _abi;
 async function loadAbi() {
   if (_abi) return _abi;
-  const j = await (await fetch(CONFIG.ABI_URL)).json();
+  const res = await fetch(CONFIG.ABI_URL);
+  if (!res.ok) throw new Error("Cannot load ABI (" + res.status + "). Serve the repository root, e.g. npx serve .");
+  const j = await res.json();
   _abi = Array.isArray(j) ? j : j.abi;
   return _abi;
 }
 
+// Make MetaMask use Sepolia (adds the network if missing)
+async function ensureSepolia() {
+  try {
+    await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CONFIG.CHAIN_ID_HEX }] });
+  } catch (e) {
+    if (e.code === 4902) {
+      await window.ethereum.request({
+        method: "wallet_addEthereumChain",
+        params: [{ chainId: CONFIG.CHAIN_ID_HEX, chainName: "Sepolia", nativeCurrency: { name: "Sepolia ETH", symbol: "ETH", decimals: 18 },
+                  rpcUrls: [CONFIG.RPC_URL], blockExplorerUrls: ["https://sepolia.etherscan.io"] }],
+      });
+    } else throw e;
+  }
+}
+
+// needSigner = true  -> MetaMask on Sepolia (issue / revoke / paid verify)
+// needSigner = false -> read-only RPC (free verification)
 async function getContract(needSigner) {
   const abi = await loadAbi();
-  if (needSigner || !CONFIG.RPC_URL) {
-    if (!window.ethereum) throw new Error("MetaMask not found. Use a browser over http://localhost.");
+  if (needSigner) {
+    if (!window.ethereum) throw new Error("MetaMask not found. Open the page over http://localhost, not file://.");
+    await ensureSepolia();
     const provider = new ethers.BrowserProvider(window.ethereum);
     await provider.send("eth_requestAccounts", []);
     const signer = await provider.getSigner();
-    return { contract: new ethers.Contract(CONFIG.CONTRACT_ADDRESS, abi, needSigner ? signer : provider), signer, provider };
+    return { contract: new ethers.Contract(CONFIG.CONTRACT_ADDRESS, abi, signer), signer, provider };
   }
-  await window.ethereum.request({
-  method: "wallet_switchEthereumChain",
-  params: [{ chainId: "0xaa36a7" }], // Sepolia = 11155111
-  });
-  const provider = new ethers.JsonRpcProvider(CONFIG.RPC_URL);
+  const provider = new ethers.JsonRpcProvider(CONFIG.RPC_URL, 11155111, { staticNetwork: true });
   return { contract: new ethers.Contract(CONFIG.CONTRACT_ADDRESS, abi, provider), provider };
 }
 
-// Build call arguments from the ABI parameter names
+// Build call arguments
 function buildArgs(contract, fnName, values) {
   const frag = contract.interface.getFunction(fnName);
   return frag.inputs.map((inp) => {
@@ -45,12 +64,12 @@ function buildArgs(contract, fnName, values) {
 
 const show = (x) => JSON.stringify(x, (_, v) => (typeof v === "bigint" ? v.toString() : v), 2);
 
-// Turn a tuple into {name: value} using the ABI output names
+// Turn a tuple into {name: value} using the ABI names
 function toObject(contract, fnName, result) {
   const outs = contract.interface.getFunction(fnName).outputs;
   if (outs.length === 1 && !outs[0].name) return result;
   const o = {};
-  outs.forEach((out, i) => { o[out.name || "out" + i] = Array.isArray(result) || typeof result === "object" ? result[i] : result; });
+  outs.forEach((out, i) => { o[out.name || "out" + i] = result[i]; });
   return o;
 }
 
