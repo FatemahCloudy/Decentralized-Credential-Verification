@@ -46,7 +46,7 @@ function verdict(v) {
 async function showDetails(contract, id) {
   let d;
   try { d = toObject(contract, "getCredentialDetails", await contract.getCredentialDetails(id)); }
-  catch (e) { setOut($("details"), "No record for this ID."); return null; }
+  catch (e) { setOut($("details"), "Could not load details: " + errMsg(e)); return ""; }
   setOut($("details"), show(d));
 
   const signer = CredHash.recoverSigner(d.credentialHash, d.signature);
@@ -86,10 +86,15 @@ async function run(paid) {
     }
     v = toObject(contract, "verifyCredential", await contract.verifyCredential(...buildArgs(contract, "verifyCredential", { id, hash })));
     const [msg, cls] = verdict(v);
-    const sig = v.exists ? await showDetails(contract, id) : (setOut($("details"), "No record for this ID."), "");
-    setOut($("result"), msg + "\n\nPresented hash: " + hash + "\n" + show(v) + (sig || "") + txLine, cls);
-    await showHistory(contract, provider, id);
-  } catch (e) { setOut($("result"), e.shortMessage || e.message, "bad"); }
+    const base = msg + "\n\nPresented hash: " + hash + "\n" + show(v) + txLine;
+    setOut($("result"), base, cls);
+    if (v.exists) {
+      const sig = await showDetails(contract, id);
+      if (sig) setOut($("result"), base + sig, cls);
+    } else setOut($("details"), "No record for this ID.");
+    try { await showHistory(contract, provider, id); }
+    catch (e) { setOut($("history"), "Could not load history: " + errMsg(e) + "\n(The verification result above is not affected.)", "bad"); }
+  } catch (e) { setOut($("result"), errMsg(e), "bad"); }
 }
 
 $("verifyBtn").onclick = () => run(false);
