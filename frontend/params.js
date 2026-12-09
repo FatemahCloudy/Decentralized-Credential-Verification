@@ -1,7 +1,7 @@
 const { keccak256, toUtf8Bytes } = require("ethers");
 
-const ids = ["202247320", "202272760"]; // both KFUPM IDs
-const groupNumber = 8;                  // your group number
+const ids = ["202247320", "202272760"];
+const groupNumber = 8;
 
 const programs = ["Computer Engineering", "Information Systems",
   "Electrical Engineering", "Software Engineering", "Computer Science"];
