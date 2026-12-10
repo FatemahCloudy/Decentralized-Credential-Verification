@@ -3,7 +3,7 @@ const CONFIG = {
   CONTRACT_ADDRESS: "0x6FFF5e1F814228c0048053821D9C3b38F570383e",
   ABI_URL: "../contracts/abi.json",
   EXPLORER_TX: "https://sepolia.etherscan.io/tx/",
-  RPC_URL: "https://ethereum-sepolia-rpc.publicnode.com",
+  RPC_URL: "https://sepolia.gateway.tenderly.co",
   CHAIN_ID_HEX: "0xaa36a7", // Sepolia = 11155111
   DEPLOY_BLOCK: 12276384,
 };
