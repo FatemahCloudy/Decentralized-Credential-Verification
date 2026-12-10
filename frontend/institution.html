@@ -86,4 +86,6 @@ $("revokeBtn").onclick = async () => {
     setOut(out, "Revoked.\nTx: " + CONFIG.EXPLORER_TX + tx.hash, "ok");
   } catch (e) { setOut(out, e.shortMessage || e.message, "bad"); }
 };
-</script></body></html>
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="qr.js"></script></body></html>
